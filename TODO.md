@@ -50,6 +50,16 @@ Many of these already exist, as small pattern-matching Python 3.10 code close to
 
 ## Tests
 
+### Lispy Machine stabilization (LM-1, 2026-12-16)
+
+- Worker failure handback: implementation and regression added; CI validation pending.
+- [ ] Replace asynchronous thread interruption with cooperative cancellation; audit native calls and cleanup.
+- [ ] Coordinate close/restart with worker completion and confirm all destructive actions before stopping execution.
+- [ ] Add crash recovery for unsaved buffers and end-to-end Tk lifecycle coverage.
+- [ ] Refactor the evaluation controller and backend interfaces after stabilization.
+- [ ] Verify PIL adapter against the current engine; MZ EXE disassembly remains unsupported.
+
+
 ### Reopen last session's files (2026-10-23)
 
 - [x] Startup Settings option to reopen the files open at the last close
@@ -395,7 +405,7 @@ terminal check; tests verify exact emitted controls and column behavior.
   use-site arguments, mutable private state, includes, cycles and collisions.
 - [x] Add mini-basic's opt-in `.sld` manifest without changing legacy load.
 - [x] Integrate the NumPy evaluator, completion, help and user documentation.
-- [ ] Portable library-aware workspace serialization and reload/unload.
+- [ ] Portable library-aware workspace serialization; explicit reload/unload now exists (see docs/WORKSPACES.md).
 - [ ] Full hygienic syntax-rules; procedural macro temporaries still need gensym.
 
 Library acceptance tests: 14 initial failures established the baseline; 30 tests
@@ -516,8 +526,7 @@ no visual desktop smoke test was performed. Local SDL/demo edits were excluded.
 - [x] Restore the INPUT pause in basic/examples/primes_visual.bas and cover it
   with a reduced-limit smoke test. Add reader, standalone CLI and real Tk tests.
 - [ ] Extend INPUT to interleaved prompts and TAB/SPC positioning.
-- [ ] Add file-channel I/O (OPENIN/OPENOUT, CLOSE#, INPUT#/PRINT# and EOF#),
-  starting from failing tests for a small documented subset.
+- [ ] Audit remaining file-channel compatibility gaps; BBC and MBASIC file I/O subsets now exist (see feature matrix and changelog).
 
 ### BASIC CLS in the Listener (2026-10-22)
 
@@ -535,7 +544,7 @@ no visual desktop smoke test was performed. Local SDL/demo edits were excluded.
   and release the viewer if evaluation stops while it is waiting for a reply.
 - [x] Verify the actual viewer subprocess with Unicode and empty replies,
   BASIC editor execution, terminal reuse, EOF, closure and worker cancellation.
-- [ ] Add interactive input bridging for the external Python mini_basic runner.
+- [ ] Verify external Python mini_basic interactive input bridging end to end; input callbacks now exist in the Machine runner.
 
 ### Open shortcut in editor and Listener (2026-10-23)
 

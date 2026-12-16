@@ -80,6 +80,18 @@ class LispThreadTest(unittest.TestCase):
         self.assertEqual((val, err, stopped), (3, None, False))
         self.assertEqual(self.app.running_states, [True, False])
 
+    def test_unexpected_worker_error_releases_machine(self):
+        def fail():
+            raise RuntimeError("unexpected worker failure")
+
+        self.assertTrue(self.app._start(fail, self.app.done))
+        self.assertTrue(self.app.loop(), "failed worker left the machine busy")
+        self.assertIn("unexpected worker failure", "".join(self.app.lines))
+        self.assertEqual(self.app.running_states, [True, False])
+        self.assertEqual(self.app.results, [])  # no invalid backend result
+        (val, err), stopped = self.run_code("(+ 2 3)")
+        self.assertEqual((val, err, stopped), (5, None, False))
+
     def test_stop_ends_an_endless_loop(self):
         """Stop ends (while #t ...) and the machine is ready again."""
         result, stopped = self.run_code("(begin (define n 0) (while #t (set! n (+ n 1))))", stop_after=0.3)

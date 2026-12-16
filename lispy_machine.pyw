@@ -2616,13 +2616,18 @@ class LispMachine(tk.Tk):
         LispMachine._update_load_dirs(self)
 
         def body():
+            failure = None
             try:
                 result, stopped = work(), False
             except Stopped:
                 result, stopped = None, True
+            except BaseException as error:
+                # A backend may fail outside its normal result protocol.
+                result, stopped = None, False
+                failure = error
             while True:                      # a late Stop must not lose the hand-back
                 try:
-                    self._calls.put((self._finish, (result, stopped, on_done), None, None))
+                    self._calls.put((self._finish, (result, stopped, on_done, failure), None, None))
                     return
                 except Stopped:
                     stopped = True
@@ -2662,13 +2667,22 @@ class LispMachine(tk.Tk):
             except tk.TclError:              # the window is gone
                 pass
 
-    def _finish(self, result, stopped, on_done):
+    def _finish(self, result, stopped, on_done, failure=None):
         self._job = None
         self._set_running(False)
         if stopped:
             self.listener_write(";; Stopped.\n", "error")
             self.set_inspector("Stopped")
-        if on_done is not None:
+        if failure is not None:
+            message = f"Worker error: {type(failure).__name__}: {failure}"
+            self.listener_write(message + "\n", "error")
+            self.set_inspector(message)
+            # Do not feed a backend-specific completion callback an invalid
+            # result or continue a queued REPL paste after an internal error.
+            if (getattr(self, 'plain_repl', None) is not None
+                    and self.plain_repl.get() and not self.console_ready):
+                self._show_prompt()
+        elif on_done is not None:
             on_done(result, stopped)
         if getattr(self, '_basic_input_used', False):
             self._basic_input_used = False
