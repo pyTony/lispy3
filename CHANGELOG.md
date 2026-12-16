@@ -4,6 +4,8 @@ All notable changes to Lispy3 and the Lispy Machine editor.
 
 ## Unreleased
 
+- Lispy Machine: report unexpected evaluation worker failures and release the busy state without invoking backend callbacks with invalid results. Document remaining cancellation, session recovery and workspace limitations.
+
 - compare/: BBC BASIC file I/O in the SBCL and Clojure mini-basic ports:
   `OPENIN`, `OPENOUT`, `OPENUP`, `PRINT#`, `INPUT#`, `BPUT#`, `BGET#`, `GET$#`,
   `EOF#`, `PTR#`, `EXT#` and `CLOSE#`, writing the same bytes as lispy3.

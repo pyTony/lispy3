@@ -88,6 +88,7 @@ class LispThreadTest(unittest.TestCase):
         self.assertTrue(self.app.loop(), "failed worker left the machine busy")
         self.assertIn("unexpected worker failure", "".join(self.app.lines))
         self.assertEqual(self.app.running_states, [True, False])
+        self.assertEqual(self.app.results, [])  # no invalid backend result
         (val, err), stopped = self.run_code("(+ 2 3)")
         self.assertEqual((val, err, stopped), (5, None, False))
 

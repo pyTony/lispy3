@@ -4,7 +4,7 @@ What Lispy has today, at a glance: the Lisp language, the mini-basic BASIC
 (BBC and MBASIC styles), and the Lispy Machine editor. Each row links to the
 page that explains it.
 
-**Last checked: 2026-11-13, `dev` after PR #140, with GOTO/GOSUB/ON and file I/O in the SBCL and Clojure ports.**
+**Last checked: 2026-12-16, `dev` at PR #142 plus LM-1 worker recovery changes (source review; tests pending).**
 
 ✅ works · 🟡 partly, see the note · ❌ not yet
 
@@ -133,7 +133,7 @@ checked against it. See [MBASIC compatibility](MBASIC_COMPAT.md).
 | Inspector pane | ✅ | |
 | Evaluate form / selection / buffer (F5, Ctrl+Enter) | ✅ | |
 | Run program in a fresh workspace (F6, Shift+F6 to ANSI terminal) | ✅ | ([workspaces](WORKSPACES.md)) |
-| Stop (Ctrl+Break) | ✅ | code runs in the background |
+| Stop (Ctrl+Break) | 🟡 | background execution; asynchronous CPython interruption is not safe at every boundary; native/blocking calls may delay Stop |
 | Run tests in buffer (Ctrl+F6) | ✅ | Lisp `deftest` or Python `unittest` ([unit tests](UNIT_TESTS.md)) |
 | Time buffer runs | ✅ | ([terminal output](TERMINAL_OUTPUT.md#time-the-whole-buffer)) |
 | Search and replace, regex | ✅ | |
@@ -144,10 +144,14 @@ checked against it. See [MBASIC compatibility](MBASIC_COMPAT.md).
 | PIL x86: run `.asm` buffers | ✅ | needs PIL and NASM ([PIL](PIL.md)) |
 | PIL x86: run binary `.hex`, `.bin`, `.com` buffers | ✅ | no NASM needed; `.bin`/`.com` open as editable hex and save back as bytes (PR #138) |
 | PIL x86: disassemble `.com`, `.bin`, `.hex` into an `.asm` buffer | ✅ | ndisasm from NASM; jump targets become labels; F5 reassembles to the same bytes ([PIL](PIL.md#disassembling)); not `.exe` |
-| Startup file, reopen last session | ✅ | View → Startup Settings |
+| Startup file, reopen last session | 🟡 | View → Startup Settings; saved paths only, no crash recovery of unsaved buffers |
 | Settings saved in `~/.lispy3_machine.json` | ✅ | a hidden file on Windows now saves too (PRs #130, #132, #133) |
 | Help window with this guide (F1) | ✅ | |
-| Update from GitHub | ✅ | Help → Update |
+| Update from GitHub | ✅ | Help → Update; restart does not yet coordinate worker shutdown |
+| Worker failure recovery | ✅ | unexpected worker exceptions release the busy state and report the error; regression coverage added |
+| BASIC editor tooling | 🟡 | shared renumber/pretty-print and precise runtime source mapping remain open |
+| Workspace persistence | 🟡 | in-memory push/pop and explicit module reload; no disk snapshots or automatic dependency reload ([workspaces](WORKSPACES.md)) |
+| BASIC immediate input | 🟡 | stored program lines work; multiline immediate blocks not implemented |
 
 ## Documentation pages
 
