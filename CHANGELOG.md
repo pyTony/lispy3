@@ -4,7 +4,7 @@ All notable changes to Lispy3 and the Lispy Machine editor.
 
 ## Unreleased
 
-- PIL disassembly: normalize `int byte` spelling from newer ndisasm versions and verify a byte-directive fallback when instruction repair cannot reproduce the original binary. Document optional fast-vector and NumPy help topics in the feature matrix.
+- PIL disassembly: normalize `int byte` spelling from newer ndisasm versions and verify a byte-directive fallback when instruction repair cannot reproduce the original binary. Prevent ASCII comments ending in a backslash from swallowing the next NASM source line (TIMEIT.COM data). Document optional fast-vector and NumPy help topics in the feature matrix.
 
 - Lispy Machine: report unexpected evaluation worker failures and release the busy state without invoking backend callbacks with invalid results. Document remaining cancellation, session recovery and workspace limitations.
 

@@ -305,7 +305,13 @@ def _source(rows, texts, targets, origin, header) -> str:
         if address in targets:
             lines.append(f'L{address:04X}:')
         ascii_text = ''.join(chr(b) if 32 <= b < 127 else '.' for b in code)
-        lines.append(f'        {text:<31} ; {address:04X}  {code.hex().upper():<12}  {ascii_text}'.rstrip())
+        line = f'        {text:<31} ; {address:04X}  {code.hex().upper():<12}  {ascii_text}'.rstrip()
+        # NASM processes backslash-newline before stripping comments. A
+        # printable 0x5C at the end of the ASCII column must not swallow
+        # the next instruction (even when both rows are db directives).
+        if line.endswith('\\'):
+            line += ' |'
+        lines.append(line)
     return '\n'.join(lines) + '\n'
 
 

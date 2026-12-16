@@ -235,6 +235,19 @@ msg:    db 'Hi$'
         with tempfile.TemporaryDirectory() as folder:
             self.assertEqual(PE.assemble(text, cwd=folder).read_bytes(), program)
 
+    def test_backslash_ascii_comment_preserves_following_bytes(self):
+        # TIMEIT.COM ends with this data. 5C decodes as POP SP and
+        # its ASCII comment must not continue onto the following row.
+        program = bytes.fromhex('5c 00 00 00 6c 00 00 00')
+        for budget in (PE.MAX_REPAIRS, 0):
+            with self.subTest(budget=budget):
+                with patch.object(PE, 'MAX_REPAIRS', budget):
+                    text = PE.disassemble(program)
+                self.assertFalse(any(line.endswith(chr(92))
+                                     for line in text.splitlines()))
+                with tempfile.TemporaryDirectory() as folder:
+                    self.assertEqual(PE.assemble(text, cwd=folder).read_bytes(), program)
+
     def test_round_trip_fallback_after_repair_budget(self):
         # Even when repairs are exhausted, the final source must reproduce
         # all bytes, including data that resembles a shorter instruction.
