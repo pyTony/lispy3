@@ -282,6 +282,11 @@ def _with_labels(rows) -> tuple[list[str], set[int]]:
     starts = {address for address, _, _ in rows}
     texts, targets = [], set()
     for address, code, text in rows:
+        # Newer ndisasm versions spell the immediate operand as 'byte'.
+        # Use the traditional spelling for the CD imm8 encoding; the
+        # round-trip check below still guards against encoding changes.
+        if len(code) == 2 and code[0] == 0xCD:
+            text = re.sub(r'^int byte ', 'int ', text)
         match = BRANCH.match(text)
         if match and int(match[2], 16) in starts:
             target = int(match[2], 16)
@@ -321,7 +326,7 @@ def disassemble(data: bytes, *, origin: int = 0x100, bits: int = 16, mode: str =
         source = _source(rows, texts, targets, origin, header)
         with tempfile.TemporaryDirectory(prefix='lispy-pil-') as folder:
             try:
-                built = assemble(source, cwd=folder, name=name).read_bytes()
+                built = assemble(source, cwd=folder, name=name, nasm=nasm).read_bytes()
                 error_line = None
             except PilError as error:
                 built, error_line = None, nasm_error_line(str(error))
@@ -333,6 +338,17 @@ def disassemble(data: bytes, *, origin: int = 0x100, bits: int = 16, mode: str =
         if bad is None or texts[bad].startswith('db '):
             break
         texts[bad] = _db(rows[bad][1]) + '  ; ' + rows[bad][2] if not rows[bad][2].startswith('db ') else _db(rows[bad][1])
+    # A size-changing instruction can shift every following row, so the
+    # first differing offset need not identify the responsible instruction.
+    # After bounded repair, emit exact bytes for every decoded row and
+    # verify the final result independently. Retain labels and comments.
+    texts = [_db(code) + ('  ; ' + text if not text.startswith('db ') else '')
+             for _, code, text in rows]
+    source = _source(rows, texts, targets, origin, header)
+    with tempfile.TemporaryDirectory(prefix='lispy-pil-') as folder:
+        built = assemble(source, cwd=folder, name=name, nasm=nasm).read_bytes()
+    if built == data:
+        return source
     raise PilError('ndisasm output does not assemble back to the same bytes')
 
 

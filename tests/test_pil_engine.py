@@ -9,6 +9,7 @@ import os
 import shutil
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from support import LispyTestCase, REPO_DIR, TESTS_DIR, lispy3
@@ -231,6 +232,25 @@ msg:    db 'Hi$'
         text = PE.disassemble(program, mode='monitor')
         self.assertIn('db 0x03,0xd8  ; add bx,ax', text)
         self.assertIn('; pil: monitor', text)
+        with tempfile.TemporaryDirectory() as folder:
+            self.assertEqual(PE.assemble(text, cwd=folder).read_bytes(), program)
+
+    def test_round_trip_fallback_after_repair_budget(self):
+        # Even when repairs are exhausted, the final source must reproduce
+        # all bytes, including data that resembles a shorter instruction.
+        program = bytes.fromhex('03 d8 00 00 6c 00 00 00')
+        with patch.object(PE, 'MAX_REPAIRS', 0):
+            text = PE.disassemble(program)
+        self.assertIn('db 0x03,0xd8', text)
+        with tempfile.TemporaryDirectory() as folder:
+            self.assertEqual(PE.assemble(text, cwd=folder).read_bytes(), program)
+
+    def test_interrupt_spelling_across_ndisasm_versions(self):
+        program = bytes.fromhex('cd 21')
+        with patch.object(PE, '_ndisasm', return_value=[
+                (0x100, program, 'int byte 0x21')]):
+            text = PE.disassemble(program)
+        self.assertIn('int 0x21', text)
         with tempfile.TemporaryDirectory() as folder:
             self.assertEqual(PE.assemble(text, cwd=folder).read_bytes(), program)
 

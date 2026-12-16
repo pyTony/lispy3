@@ -47,7 +47,8 @@ or a new MBASIC result is not reflected here. See
 | Workspaces: `new-workspace`, push/pop, `save`/`load` | ✅ | ([workspaces](WORKSPACES.md)) |
 | Turtle graphics and L-systems | ✅ | `push-pose`/`pop-pose`, `onscroll` |
 | Framebuffer graphics from Lisp | ✅ | ([BASIC graphics](BASIC_GRAPHICS.md#lisp-primitives)) |
-| NumPy arrays (`lispy3-numpy.py`) | ✅ | `make-num-vector`, `dot`, `matmul` ([README](../README.md#faster-runs-with-lispy3-numpypy)) |
+| Fast vectors (`lispy3-numpy.py`) | ✅ | `make-num-vector`, `vector-fill!`, `vector-slice-set!`, `sum`; works with or without NumPy in the optional evaluator |
+| NumPy arrays (`lispy3-numpy.py`) | ✅ | requires NumPy; `dot`, `matmul` ([README](../README.md#faster-runs-with-lispy3-numpypy)) |
 | PIL x86 engine | ✅ | `pil`, `pil-run`; needs a built PIL ([PIL](PIL.md), PR #129); `pil-disassemble` needs only NASM |
 | `define-record-type`, `defstruct` | ❌ | use maps |
 
@@ -55,6 +56,8 @@ or a new MBASIC result is not reflected here. See
 
 The `(help)` topics and how many names each has. When a PR adds a built-in,
 the count here changes with it, and the PR updates the feature rows above.
+The last two topics are supplied by the optional fast evaluator; NumPy arrays
+appears only when NumPy is installed.
 
 | Help topic | Names |
 |---|---|
@@ -68,6 +71,8 @@ the count here changes with it, and the PR updates the feature rows above.
 | Text streams | 17 |
 | Turtle graphics | 6 |
 | PIL x86 engine | 6 |
+| Fast vectors | 4 |
+| NumPy arrays | 12 |
 
 ### Compared with real Lisps
 
