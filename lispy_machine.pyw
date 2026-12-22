@@ -3,9 +3,9 @@
 lispy_machine.pyw - a Lisp-Machine style editor for the lispy3 interpreter.
 
 Features
-  * Multiple editor buffers (tabs) with syntax colouring read from syntax/*.json
-  * Persistent Listener (REPL) with history, coloured output
-  * Inspector pane showing the last evaluated value (pretty-printed)
+  * A focused editor with tabs and a persistent Listener for evaluation
+  * New / Open / Save / Evaluate / Run / Stop available in one small toolbar
+  * Optional Inspector, buffers list and advanced tools (hidden by default)
   * F5 / Ctrl+Enter : run Lisp form or BASIC/Python selection/current line
   * F6 / Shift+F6 : fresh program run in Listener / ANSI terminal
   * Ctrl+Shift+Enter : evaluate buffer in current workspace
@@ -138,8 +138,8 @@ BUILTIN_NAMES = frozenset(list(L.standard_env()) + ['load', 'save'])
 SYMBOL_TAIL = re.compile(r"[\w\-+*/<>=!?:.]+$")
 
 # .pil files describe single x86 instructions; the Rust engine embeds its own copies.
-PIL_BUFFER_NOTE = (';; PIL descriptions run inside the PIL engine, which has them built in. '
-                   'Use Eval > PIL x86 engine, or (pil "demo hello") and (pil-run 1000) in Lisp.\n')
+PIL_BUFFER_NOTE = (';; PIL descriptions belong to the separate PIL engine and tools. '
+                   'The Lispy editor focuses on Lisp source and its Listener.\n')
 
 # Remembers the View > Listener mode > Lisp REPL choice between runs
 SETTINGS_PATH = os.path.join(os.path.expanduser("~"), ".lispy3_machine.json")
@@ -278,8 +278,10 @@ def about_text(folder: str = APP_DIR) -> str:
         "Git branch: " + git_branch(folder) + "\n\n"
         + ABOUT_CREDITS + "\n\n"
         "F1  Lispy guide\n"
-        "F5  run form / selection / line\n"
-        "F6  fresh program in Listener; Shift+F6 in ANSI terminal\n"
+        "F5  evaluate form / selection\n"
+        "F6  run file in Listener\n"
+        "View > Show advanced tools: BASIC, tests, workspace and terminal\n"
+        "View > Show Inspector and buffer list: optional sidebar\n"
         "Ctrl+Shift+Enter  Eval buffer in current workspace\n"
         "Ctrl+F6  run unit tests in buffer (Lisp deftest / Python unittest)\n"
         "F7  Python BASIC selection or line\n"
@@ -1586,7 +1588,7 @@ class LispMachine(tk.Tk):
         self.settings = load_settings()
         self.show_inspector = tk.BooleanVar(self, value=bool(self.settings.get("show_inspector", False)))
         self.advanced_tools = tk.BooleanVar(self, value=bool(self.settings.get("advanced_tools", False)))
-        self.startup_show_buffer = tk.BooleanVar(self, value=bool(self.settings.get('startup_show_buffer', True)))
+        self.startup_show_buffer = tk.BooleanVar(self, value=bool(self.settings.get('startup_show_buffer', False)))
         self.startup_reopen_files = tk.BooleanVar(self, value=bool(self.settings.get('startup_reopen_files', False)))
         self.startup_file = os.path.abspath(startup_file) if startup_file is not None else STARTUP_FILE
         self.startup_run = tk.BooleanVar(self, value=startup_file is not None or bool(self.settings.get('startup_run', False)))
