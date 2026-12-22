@@ -3,9 +3,9 @@
 lispy_machine.pyw - a Lisp-Machine style editor for the lispy3 interpreter.
 
 Features
-  * Multiple editor buffers (tabs) with syntax colouring read from syntax/*.json
-  * Persistent Listener (REPL) with history, coloured output
-  * Inspector pane showing the last evaluated value (pretty-printed)
+  * A focused editor with tabs and a persistent Listener for evaluation
+  * New / Open / Save / Evaluate / Run / Stop available in one small toolbar
+  * Optional Inspector, buffers list and advanced tools (hidden by default)
   * F5 / Ctrl+Enter : run Lisp form or BASIC/Python selection/current line
   * F6 / Shift+F6 : fresh program run in Listener / ANSI terminal
   * Ctrl+Shift+Enter : evaluate buffer in current workspace
@@ -94,12 +94,12 @@ COLORS = {
     "result":      "#6a9955",
     "error":       "#f44747",
     "info":        "#dcdcaa",
-    "status_bg":   "#007acc",
-    "status_fg":   "#ffffff",
+    "status_bg":   "#252526",
+    "status_fg":   "#bdbdbd",
     "side_bg":     "#252526",
     "side_fg":     "#cccccc",
     "side_sel":    "#37373d",
-    "entry_bg":    "#000000",
+    "entry_bg":    "#1e1e1e",
     "entry_fg":    "#ffffff",
 }
 
@@ -138,8 +138,8 @@ BUILTIN_NAMES = frozenset(list(L.standard_env()) + ['load', 'save'])
 SYMBOL_TAIL = re.compile(r"[\w\-+*/<>=!?:.]+$")
 
 # .pil files describe single x86 instructions; the Rust engine embeds its own copies.
-PIL_BUFFER_NOTE = (';; PIL descriptions run inside the PIL engine, which has them built in. '
-                   'Use Eval > PIL x86 engine, or (pil "demo hello") and (pil-run 1000) in Lisp.\n')
+PIL_BUFFER_NOTE = (';; PIL descriptions belong to the separate PIL engine and tools. '
+                   'The Lispy editor focuses on Lisp source and its Listener.\n')
 
 # Remembers the View > Listener mode > Lisp REPL choice between runs
 SETTINGS_PATH = os.path.join(os.path.expanduser("~"), ".lispy3_machine.json")
@@ -278,8 +278,10 @@ def about_text(folder: str = APP_DIR) -> str:
         "Git branch: " + git_branch(folder) + "\n\n"
         + ABOUT_CREDITS + "\n\n"
         "F1  Lispy guide\n"
-        "F5  run form / selection / line\n"
-        "F6  fresh program in Listener; Shift+F6 in ANSI terminal\n"
+        "F5  evaluate form / selection\n"
+        "F6  run file in Listener\n"
+        "View > Show advanced tools: BASIC, tests, workspace and terminal\n"
+        "View > Show Inspector and buffer list: optional sidebar\n"
         "Ctrl+Shift+Enter  Eval buffer in current workspace\n"
         "Ctrl+F6  run unit tests in buffer (Lisp deftest / Python unittest)\n"
         "F7  Python BASIC selection or line\n"
@@ -1573,9 +1575,9 @@ class LispMachine(tk.Tk):
         super().__init__(className=WM_CLASS)
         self.title("Lispy3 Machine")
         self._set_icon()
-        self.geometry("1280x820")
+        self.geometry("1060x720")
         self.configure(bg=COLORS["bg"])
-        self.minsize(900, 600)
+        self.minsize(720, 480)
 
         # state
         self.tabs: dict[str, EditorTab] = {}       # name -> EditorTab
@@ -1584,7 +1586,9 @@ class LispMachine(tk.Tk):
         self.listener_hist_idx = 0
         self._welcome_done = False
         self.settings = load_settings()
-        self.startup_show_buffer = tk.BooleanVar(self, value=bool(self.settings.get('startup_show_buffer', True)))
+        self.show_inspector = tk.BooleanVar(self, value=bool(self.settings.get("show_inspector", False)))
+        self.advanced_tools = tk.BooleanVar(self, value=bool(self.settings.get("advanced_tools", False)))
+        self.startup_show_buffer = tk.BooleanVar(self, value=bool(self.settings.get('startup_show_buffer', False)))
         self.startup_reopen_files = tk.BooleanVar(self, value=bool(self.settings.get('startup_reopen_files', False)))
         self.startup_file = os.path.abspath(startup_file) if startup_file is not None else STARTUP_FILE
         self.startup_run = tk.BooleanVar(self, value=startup_file is not None or bool(self.settings.get('startup_run', False)))
@@ -1630,18 +1634,18 @@ class LispMachine(tk.Tk):
 
         open_errors = self._open_initial_buffers(files)
 
-        self.listener_write(";; Lispy3 Machine ready.\n", "info")
-        self.listener_write(";; F5/F6 = run by buffer language; F7/F8 = Python BASIC; F9 = Lisp listener.\n", "info")
-        self.listener_write(";; Stop (Ctrl+Break) ends code that runs too long.\n", "info")
-        self.listener_write(";; Ctrl+Space completes a symbol.  Try `(load \"lsystems\")`.\n", "info")
-        self.listener_write(";; View > Listener mode > Lisp REPL switches the Listener to the lispy3 prompt.\n\n", "info")
+        self.listener_write(";; Ready. F5 evaluates code; F6 runs the file.\n\n", "info")
         for err in SYNTAX_ERRORS:
             self.listener_write(f";; Syntax colouring file not loaded: {err}\n", "error")
         for err in open_errors:
             self.listener_write(f";; Could not open {err}\n", "error")
         self._apply_repl_mode()
-        self._focus_listener()
         self.refresh_definitions()
+        if self.plain_repl.get():
+            self._focus_listener()
+        else:
+            self.after_idle(lambda: self.current_tab().text.focus_set()
+                            if self.current_tab() else None)
 
         self.after(20, self._poll_graphics)
         self.protocol("WM_DELETE_WINDOW", self._on_close)
@@ -1820,119 +1824,189 @@ class LispMachine(tk.Tk):
 
     # ---------- menus ----------
     def _build_menu(self):
+        """Keep everyday Lisp editing visible; put optional tools one level away."""
+        if not hasattr(self, "time_buffer_runs"):
+            self.time_buffer_runs = tk.BooleanVar(self, value=False)
+            echo = self.settings.get('buffer_echo', 'pretty')
+            self.buffer_echo = tk.StringVar(
+                self, value=echo if echo in BUFFER_ECHO_MODES else 'pretty')
+            size = self.settings.get('output_buffer', 256)
+            lispy_terminal.output_buffer = size if isinstance(size, int) and size >= 0 else 256
+            self.output_buffer = tk.IntVar(self, value=lispy_terminal.output_buffer)
+
         bar = tk.Menu(self, tearoff=0)
 
         file_m = tk.Menu(bar, tearoff=0)
-        file_m.add_command(label="New buffer",       accelerator="Ctrl+N", command=self.new_buffer_dialog)
-        file_m.add_command(label="Load library silently…", command=self.load_library_silently)
-        file_m.add_command(label="Open…",            accelerator="Ctrl+O", command=self.open_file)
-        file_m.add_command(label="Load BASIC…", command=self.load_basic)
-        file_m.add_command(label="Save",             accelerator="Ctrl+S", command=lambda: self.save_current(confirm=True))
-        file_m.add_command(label="Save as…",         accelerator="Ctrl+Shift+S", command=lambda: self.save_current_as(confirm=True))
+        file_m.add_command(label="New", accelerator="Ctrl+N", command=self.new_buffer_dialog)
+        file_m.add_command(label="Open…", accelerator="Ctrl+O", command=self.open_file)
+        file_m.add_command(label="Save", accelerator="Ctrl+S",
+                           command=lambda: self.save_current(confirm=True))
+        file_m.add_command(label="Save as…", accelerator="Ctrl+Shift+S",
+                           command=lambda: self.save_current_as(confirm=True))
         file_m.add_separator()
-        file_m.add_command(label="Close buffer",     accelerator="Ctrl+W", command=self.close_current)
-        file_m.add_command(label="Quit",             accelerator="Ctrl+Q", command=self._on_close)
+        file_m.add_command(label="Close", accelerator="Ctrl+W", command=self.close_current)
+        file_m.add_command(label="Quit", accelerator="Ctrl+Q", command=self._on_close)
         bar.add_cascade(label="File", menu=file_m)
 
         edit_m = tk.Menu(bar, tearoff=0)
-        edit_m.add_command(label="Undo", accelerator="Ctrl+Z", command=lambda: self._call_editor("event_generate", "<<Undo>>"))
-        edit_m.add_command(label="Redo", accelerator="Ctrl+Y", command=lambda: self._call_editor("event_generate", "<<Redo>>"))
+        edit_m.add_command(label="Undo", accelerator="Ctrl+Z",
+                           command=lambda: self._call_editor("event_generate", "<<Undo>>"))
+        edit_m.add_command(label="Redo", accelerator="Ctrl+Y",
+                           command=lambda: self._call_editor("event_generate", "<<Redo>>"))
         edit_m.add_separator()
-        edit_m.add_command(label="Find…", accelerator="Ctrl+F", command=lambda: self.search_bar.show_bar(False))
-        edit_m.add_command(label="Replace…", accelerator="Ctrl+H", command=lambda: self.search_bar.show_bar(True))
+        edit_m.add_command(label="Find…", accelerator="Ctrl+F",
+                           command=lambda: self.search_bar.show_bar(False))
+        edit_m.add_command(label="Replace…", accelerator="Ctrl+H",
+                           command=lambda: self.search_bar.show_bar(True))
         edit_m.add_separator()
-        edit_m.add_command(label="Toggle comment",   accelerator="Ctrl+/", command=lambda: self._call_editor("_toggle_comment"))
-        edit_m.add_command(label="Complete symbol",  accelerator="Ctrl+Space", command=lambda: self._call_editor("_complete"))
-        edit_m.add_separator()
-        edit_m.add_command(label="Open file at cursor", accelerator="F4", command=self.open_file_at_cursor)
-        edit_m.add_command(label="Check Lisp syntax", command=self.check_buffer_syntax)
-        edit_m.add_command(label="Reindent selection or buffer", command=self.reindent_buffer)
+        edit_m.add_command(label="Toggle comment", accelerator="Ctrl+/",
+                           command=lambda: self._call_editor("_toggle_comment"))
+        edit_m.add_command(label="Complete symbol", accelerator="Ctrl+Space",
+                           command=lambda: self._call_editor("_complete"))
         bar.add_cascade(label="Edit", menu=edit_m)
 
-        self.eval_menu = eval_m = tk.Menu(bar, tearoff=0)
-        self.time_buffer_runs = tk.BooleanVar(value=False)
-        eval_m.add_checkbutton(label="Time buffer runs", variable=self.time_buffer_runs)
-        echo = self.settings.get('buffer_echo', 'pretty')
-        self.buffer_echo = tk.StringVar(self, value=echo if echo in BUFFER_ECHO_MODES else 'pretty')
-        echo_m = tk.Menu(eval_m, tearoff=0)
-        for label, value in [("Show forms laid out", 'pretty'), ("Show forms on one line", 'line'),
-                             ("Silent, like load (output and errors only)", 'off')]:
-            echo_m.add_radiobutton(label=label, value=value, variable=self.buffer_echo,
-                                   command=self._save_buffer_echo)
-        eval_m.add_cascade(label="Buffer run echo", menu=echo_m)
-        size = self.settings.get('output_buffer', 256)
-        lispy_terminal.output_buffer = size if isinstance(size, int) and size >= 0 else 256
-        self.output_buffer = tk.IntVar(self, value=lispy_terminal.output_buffer)
-        buffer_m = tk.Menu(eval_m, tearoff=0)
-        for label, value in [("Unbuffered (show every write)", 0), ("64 characters", 64),
-                             ("256 characters (default)", 256), ("1024 characters", 1024), ("4096 characters", 4096)]:
-            buffer_m.add_radiobutton(label=label, value=value, variable=self.output_buffer,
-                                     command=self._save_output_buffer)
-        eval_m.add_cascade(label="Output buffer", menu=buffer_m)
-        eval_m.add_command(label="Run form / selection / line", accelerator="F5", command=self.eval_form_at_cursor)
-        eval_m.add_command(label="Run program → ANSI terminal (fresh workspace)", accelerator="Shift+F6", command=self.eval_buffer_in_terminal)
-        eval_m.add_command(label="Run program → Listener (fresh workspace)", accelerator="F6", command=self.eval_buffer_listener)
-        eval_m.add_command(label="Eval buffer in current workspace", accelerator="Ctrl+Shift+Enter", command=self.eval_buffer)
-        eval_m.add_command(label="Run tests in buffer (Lisp deftest / Python unittest)", accelerator="Ctrl+F6", command=self.run_buffer_tests)
-        eval_m.add_command(label="Run Python tests in buffer's folder", command=self.run_folder_tests)
-        eval_m.add_command(label="Python BASIC selection or line", accelerator="F7", command=self.eval_basic_at_cursor)
-        eval_m.add_command(label="Python BASIC whole buffer", accelerator="F8", command=self.eval_basic_buffer)
-        eval_m.add_command(label="Real BBC BASIC for SDL buffer", command=self.eval_bbcsdl_buffer)
-        dialect_m = tk.Menu(eval_m, tearoff=0)
-        for label, options in BASIC_DIALECT_RUNS:
-            dialect_m.add_command(label=label, command=lambda options=options: self.eval_basic_buffer_as(**options))
-        eval_m.add_cascade(label="Run BASIC buffer as", menu=dialect_m)
-        eval_m.add_command(label='BASIC Settings…', command=self._open_basic_settings)
-        pil_m = tk.Menu(eval_m, tearoff=0)
-        pil_m.add_command(label='Open PIL debugger', command=self.open_pil_debugger)
-        pil_m.add_command(label='Run DOS program in PIL…', command=self.run_pil_dos_program)
-        pil_m.add_command(label='Assemble and run x86 buffer', command=self.run_asm_buffer)
-        pil_m.add_command(label='Disassemble x86 program…', command=self.disassemble_x86_file)
-        pil_m.add_command(label='Disassemble x86 binary buffer', command=self.disassemble_x86_buffer)
-        pil_m.add_command(label='PIL Settings…', command=self._open_pil_settings)
-        eval_m.add_cascade(label='PIL x86 engine', menu=pil_m)
-        eval_m.add_command(label="Inspect symbol at cursor", accelerator="Shift+F7", command=self.inspect_at_cursor)
-        eval_m.add_separator()
-        eval_m.add_command(label="Eval listener input", accelerator="F9",     command=self._listener_submit)
-        eval_m.add_command(label="Stop", accelerator="Ctrl+Break", command=self.stop, state="disabled")
-        eval_m.add_separator()
-        eval_m.add_command(label="Listener to buffer",  command=self.listener_to_buffer)
-        eval_m.add_command(label="Clear listener",      accelerator="Ctrl+L", command=self.clear_listener)
-        bar.add_cascade(label="Eval", menu=eval_m)
-
-        workspace_m = tk.Menu(bar, tearoff=0)
-        workspace_m.add_command(label='New workspace', command=lambda: self._workspace_action('new'))
-        workspace_m.add_command(label='Push workspace (enter fresh)', command=lambda: self._workspace_action('push'))
-        workspace_m.add_command(label='Pop workspace (restore)', command=lambda: self._workspace_action('pop'))
-        workspace_m.add_separator()
-        workspace_m.add_command(label='Unload module…', command=lambda: self._workspace_module_action('unload'))
-        workspace_m.add_command(label='Reload module…', command=lambda: self._workspace_module_action('reload'))
-        bar.add_cascade(label='Workspace', menu=workspace_m)
+        # The Run menu remains small. The Stop entry is updated by _set_running.
+        self.eval_menu = run_m = tk.Menu(bar, tearoff=0)
+        run_m.add_command(label="Evaluate form / selection", accelerator="F5",
+                          command=self.eval_form_at_cursor)
+        run_m.add_command(label="Run file", accelerator="F6",
+                          command=self.eval_buffer_listener)
+        run_m.add_separator()
+        run_m.add_command(label="Stop", accelerator="Ctrl+Break",
+                          command=self.stop, state="normal" if self._job else "disabled")
+        run_m.add_separator()
+        run_m.add_command(label="Evaluate Listener input", accelerator="F9",
+                          command=self._listener_submit)
+        run_m.add_command(label="Clear Listener", accelerator="Ctrl+L",
+                          command=self.clear_listener)
+        bar.add_cascade(label="Run", menu=run_m)
 
         view_m = tk.Menu(bar, tearoff=0)
-        view_m.add_command(label='Lisp programs directory…', command=self._choose_lisp_directory)
-        view_m.add_command(label='Startup Settings…', command=self._open_startup_settings)
-        view_m.add_command(label="Reload lsystems",     command=lambda: self._run_silent('(load "lsystems")'))
-        view_m.add_command(label="Show global env",     command=self._show_env)
-        view_m.add_separator()
-        view_m.add_command(label="Open terminal",      command=self.open_terminal)
-        view_m.add_command(label="Focus listener",      accelerator="Ctrl+E", command=self._focus_listener)
+        view_m.add_checkbutton(label="Show Inspector and buffer list",
+                               variable=self.show_inspector, command=self._toggle_inspector)
+        view_m.add_command(label="Focus Listener", accelerator="Ctrl+E",
+                           command=self._focus_listener)
         modes = tk.Menu(view_m, tearoff=0)
-        for label, value in [('Lisp Listener (USER>)', 'listener'), ('Lisp REPL', 'lisp'), ('BASIC REPL', 'basic')]:
-            modes.add_radiobutton(label=label, value=value, variable=self.listener_mode,
-                                  command=self._select_listener_mode)
-        view_m.add_cascade(label='Listener mode', menu=modes)
+        for label, value in [("Listener (USER>)", 'listener'), ("Lisp REPL", 'lisp')]:
+            modes.add_radiobutton(label=label, value=value,
+                                  variable=self.listener_mode, command=self._select_listener_mode)
+        if self.advanced_tools.get():
+            modes.add_radiobutton(label="BASIC REPL", value='basic',
+                                  variable=self.listener_mode, command=self._select_listener_mode)
+        view_m.add_cascade(label="Listener mode", menu=modes)
+        view_m.add_separator()
+        view_m.add_checkbutton(label="Show advanced tools",
+                               variable=self.advanced_tools, command=self._toggle_advanced_tools)
         bar.add_cascade(label="View", menu=view_m)
 
+        if self.advanced_tools.get():
+            tools_m = tk.Menu(bar, tearoff=0)
+            tools_m.add_command(label="Load library silently…", command=self.load_library_silently)
+            tools_m.add_command(label="Load BASIC…", command=self.load_basic)
+            tools_m.add_command(label="Open file at cursor", accelerator="F4",
+                                command=self.open_file_at_cursor)
+            tools_m.add_command(label="Check Lisp syntax", command=self.check_buffer_syntax)
+            tools_m.add_command(label="Reindent", command=self.reindent_buffer)
+            tools_m.add_separator()
+
+            advanced_run = tk.Menu(tools_m, tearoff=0)
+            advanced_run.add_command(label="Evaluate buffer in current workspace",
+                                     accelerator="Ctrl+Shift+Enter", command=self.eval_buffer)
+            advanced_run.add_command(label="Run file in ANSI terminal",
+                                     accelerator="Shift+F6", command=self.eval_buffer_in_terminal)
+            advanced_run.add_command(label="Run tests in buffer",
+                                     accelerator="Ctrl+F6", command=self.run_buffer_tests)
+            advanced_run.add_command(label="Run Python tests in buffer's folder",
+                                     command=self.run_folder_tests)
+            advanced_run.add_command(label="Inspect symbol", accelerator="Shift+F7",
+                                     command=self.inspect_at_cursor)
+            advanced_run.add_command(label="Listener to buffer", command=self.listener_to_buffer)
+            advanced_run.add_checkbutton(label="Time buffer runs", variable=self.time_buffer_runs)
+            tools_m.add_cascade(label="More run options", menu=advanced_run)
+
+            basic_m = tk.Menu(tools_m, tearoff=0)
+            basic_m.add_command(label="Python BASIC selection / line", accelerator="F7",
+                                command=self.eval_basic_at_cursor)
+            basic_m.add_command(label="Python BASIC whole buffer", accelerator="F8",
+                                command=self.eval_basic_buffer)
+            basic_m.add_command(label="Real BBC BASIC for SDL buffer",
+                                command=self.eval_bbcsdl_buffer)
+            dialect_m = tk.Menu(basic_m, tearoff=0)
+            for label, options in BASIC_DIALECT_RUNS:
+                dialect_m.add_command(
+                    label=label, command=lambda options=options: self.eval_basic_buffer_as(**options))
+            basic_m.add_cascade(label="Run BASIC buffer as", menu=dialect_m)
+            basic_m.add_command(label="BASIC Settings…", command=self._open_basic_settings)
+            tools_m.add_cascade(label="BASIC", menu=basic_m)
+
+            workspace_m = tk.Menu(tools_m, tearoff=0)
+            workspace_m.add_command(label="New workspace",
+                                    command=lambda: self._workspace_action('new'))
+            workspace_m.add_command(label="Push workspace",
+                                    command=lambda: self._workspace_action('push'))
+            workspace_m.add_command(label="Pop workspace",
+                                    command=lambda: self._workspace_action('pop'))
+            workspace_m.add_separator()
+            workspace_m.add_command(label="Unload module…",
+                                    command=lambda: self._workspace_module_action('unload'))
+            workspace_m.add_command(label="Reload module…",
+                                    command=lambda: self._workspace_module_action('reload'))
+            tools_m.add_cascade(label="Workspace", menu=workspace_m)
+
+            echo_m = tk.Menu(tools_m, tearoff=0)
+            for label, value in [("Show forms laid out", 'pretty'),
+                                 ("Show forms on one line", 'line'),
+                                 ("Output and errors only", 'off')]:
+                echo_m.add_radiobutton(label=label, value=value, variable=self.buffer_echo,
+                                       command=self._save_buffer_echo)
+            tools_m.add_cascade(label="Run echo", menu=echo_m)
+
+            buffer_m = tk.Menu(tools_m, tearoff=0)
+            for label, value in [("Unbuffered", 0), ("64 characters", 64),
+                                 ("256 characters", 256), ("1024 characters", 1024),
+                                 ("4096 characters", 4096)]:
+                buffer_m.add_radiobutton(label=label, value=value, variable=self.output_buffer,
+                                         command=self._save_output_buffer)
+            tools_m.add_cascade(label="Output buffering", menu=buffer_m)
+            tools_m.add_separator()
+            tools_m.add_command(label="Open terminal", command=self.open_terminal)
+            tools_m.add_command(label="Lisp programs directory…", command=self._choose_lisp_directory)
+            tools_m.add_command(label="Startup Settings…", command=self._open_startup_settings)
+            tools_m.add_command(label="Reload lsystems",
+                                command=lambda: self._run_silent('(load "lsystems")'))
+            tools_m.add_command(label="Show global environment", command=self._show_env)
+            bar.add_cascade(label="Tools", menu=tools_m)
+
+        # PIL integration stays in the interpreter/CLI, not in the editor UI.
         help_m = tk.Menu(bar, tearoff=0)
         help_m.add_command(label="Lispy guide", accelerator="F1", command=self.open_guide)
-        help_m.add_command(label="Built-in functions", command=lambda: self.open_guide(guide.BUILTINS_PAGE))
+        help_m.add_command(label="Built-in functions",
+                           command=lambda: self.open_guide(guide.BUILTINS_PAGE))
         help_m.add_separator()
         help_m.add_command(label="Update", command=self._update)
         help_m.add_command(label="About", command=self._about)
         bar.add_cascade(label="Help", menu=help_m)
 
+        previous = getattr(self, "_menu_bar", None)
         self.config(menu=bar)
+        self._menu_bar = bar
+        if previous is not None:
+            previous.destroy()
+
+    def _toggle_inspector(self):
+        """Tabs suffice for everyday work; make the sidebar optional."""
+        if self.show_inspector.get():
+            self._main_split.add(self._sidebar, before=self._editor_area,
+                                 minsize=160, width=260, stretch="never")
+        else:
+            self._main_split.forget(self._sidebar)
+        self.settings["show_inspector"] = self.show_inspector.get()
+        save_settings(self.settings)
+
+    def _toggle_advanced_tools(self):
+        self.settings["advanced_tools"] = self.advanced_tools.get()
+        save_settings(self.settings)
+        self._build_menu()
 
     def _listener_complete(self, event=None):
         """Ctrl+Space: complete the name being typed, with a list when several fit."""
@@ -2031,7 +2105,30 @@ class LispMachine(tk.Tk):
                                      fg=COLORS["status_fg"], font=FONT_UI, padx=10)
         self.status_right.pack(side="right")
 
-        # --- main container split: top (editor + sidebar) and bottom (listener)
+        # --- compact action bar above the editor ---
+        actions = tk.Frame(self, bg=COLORS["side_bg"], padx=10, pady=5)
+        actions.pack(side="top", fill="x")
+
+        def action(label, command):
+            button = tk.Button(
+                actions, text=label, command=command, font=FONT_UI,
+                bg=COLORS["side_bg"], fg=COLORS["fg"],
+                activebackground=COLORS["side_sel"], activeforeground=COLORS["fg"],
+                borderwidth=0, padx=10, pady=4)
+            button.pack(side="left", padx=(0, 4))
+            return button
+
+        action("New", self.new_buffer_dialog)
+        action("Open", self.open_file)
+        action("Save", lambda: self.save_current(confirm=True))
+        tk.Frame(actions, bg=COLORS["side_fg"], width=1).pack(
+            side="left", fill="y", padx=8, pady=3)
+        action("Evaluate · F5", self.eval_form_at_cursor)
+        action("Run file · F6", self.eval_buffer_listener)
+        self.stop_button = action("Stop", self.stop)
+        self.stop_button.configure(state="disabled", disabledforeground="#777")
+
+        # --- main container split: editor above Listener; sidebar is optional ---
         outer = tk.PanedWindow(self, orient="vertical",
                                bg=COLORS["bg"], sashwidth=4, sashrelief="flat")
         outer.pack(fill="both", expand=True)
@@ -2044,10 +2141,12 @@ class LispMachine(tk.Tk):
         hpane = tk.PanedWindow(top, orient="horizontal", bg=COLORS["bg"],
                                sashwidth=5, sashrelief="flat", opaqueresize=True)
         hpane.pack(fill="both", expand=True)
+        self._main_split = hpane
 
         sidebar = tk.PanedWindow(hpane, orient="vertical", bg=COLORS["bg"],
                                  sashwidth=5, sashrelief="flat", opaqueresize=True)
-        hpane.add(sidebar, minsize=120, width=300, stretch="never")
+        hpane.add(sidebar, minsize=120, width=260, stretch="never")
+        self._sidebar = sidebar
 
         buf_frame = tk.Frame(sidebar, bg=COLORS["side_bg"])
         sidebar.add(buf_frame, minsize=50, height=150, stretch="never")
@@ -2106,6 +2205,9 @@ class LispMachine(tk.Tk):
         # ---- right-hand area: search bar (hidden) + editor notebook ----
         right_area = tk.Frame(hpane, bg=COLORS["bg"])
         hpane.add(right_area, minsize=200, stretch="always")
+        self._editor_area = right_area
+        if not self.show_inspector.get():
+            hpane.forget(sidebar)
 
         self.search_bar = SearchBar(right_area, self)   # not packed yet
 
@@ -2119,20 +2221,11 @@ class LispMachine(tk.Tk):
 
         hdr = tk.Frame(listener_frame, bg=COLORS["listener_bg"])
         hdr.pack(fill="x")
-        tk.Label(hdr, text="LISTENER", bg=COLORS["listener_bg"], fg="#888",
+        tk.Label(hdr, text="LISTENER · Output / REPL", bg=COLORS["listener_bg"], fg="#888",
                  font=FONT_UI_BOLD, anchor="w", padx=8, pady=2).pack(side="left")
-        # Stop is live only while Lisp code runs (see _set_running)
-        self.stop_button = tk.Button(hdr, text="■ Stop", bg=COLORS["side_bg"], fg="#ddd",
-                                     activebackground=COLORS["error"], disabledforeground="#666",
-                                     font=FONT_UI, borderwidth=0, padx=8, state="disabled",
-                                     command=self.stop)
-        self.stop_button.pack(side="right", padx=4, pady=2)
         tk.Button(hdr, text="Clear", bg=COLORS["side_bg"], fg="#ddd",
                   font=FONT_UI, borderwidth=0, padx=8,
                   command=self.clear_listener).pack(side="right", padx=4, pady=2)
-        tk.Button(hdr, text="To buffer", bg=COLORS["side_bg"], fg="#ddd",
-                  font=FONT_UI, borderwidth=0, padx=8,
-                  command=self.listener_to_buffer).pack(side="right", padx=4, pady=2)
 
         self.listener_text = ScrolledText(
             listener_frame, bg=COLORS["listener_bg"], fg=COLORS["fg"],
