@@ -61,7 +61,7 @@ The roots of this project date back to a spark of inspiration from a 1981 Finnis
 
 - **Multiple editor buffers** with syntax colouring read from `syntax/*.json` (Lisp and Python included).
 - **Persistent Listener** with history, coloured prompts/results/errors.
-- **Inspector pane** showing the pretty-printed last value.
+- **Optional Inspector pane** showing the pretty-printed last value (View → Show Inspector and buffer list).
 - **Evaluate form at cursor** or the whole buffer without restarting the interpreter.
 - **Stop button**: code runs in the background, so the window stays live during an endless loop, and **■ Stop** (`Ctrl+Break`) ends it.
 - **Search & replace** with case / whole-word / regex options, next/previous, replace-all.
@@ -90,7 +90,7 @@ The roots of this project date back to a spark of inspiration from a 1981 Finnis
 | Terminal Mandelbrot in BASIC and Lisp | Plain and ANSI-coloured terminal demos; see [run commands and source](docs/TERMINAL_MANDELBROT.md). |
 | `lisp/my_workspace.lisp` | Example of a saved workspace (produced by `(save "my_workspace")`). |
 | `lispy_machine.pyw` | The Lisp-Machine style editor. |
-| `startup.lisp` | Optional startup buffer/script beside the editor; configure showing and execution independently in View → Startup Settings…, which can also reopen the files open at the last close instead. |
+| `startup.lisp` | Optional startup buffer/script beside the editor; configure showing and execution independently in Tools → Startup Settings… (enable advanced tools in View), which can also reopen the files open at the last close instead. |
 | `lispy_support/syntax_highlight.py`, `syntax/*.json` | Editor syntax colouring: the engine, and one rules-and-colours file per language. |
 | `docs/QUICK_START.md`, `docs/LISPY_BY_EXAMPLE.md`, `docs/QUICK_REFERENCE.md` | The user manual. |
 | `TODO.md` | Features still to be implemented. |
@@ -295,14 +295,14 @@ The tree and the plant come from *The Algorithmic Beauty of Plants* (page 25), a
 ### Running the editor
 
     python lispy_machine.pyw
-    python lispy_machine.pyw tree.lisp      # open a file instead of startup.lisp
+    python lispy_machine.pyw tree.lisp      # open a Lisp file
     python lispy_machine.pyw --version      # show the editor and lispy3 versions
 
 Every file named on the command line opens in its own buffer. A bare file name that is not in the current folder means the file in `lisp/`. A name that does not exist yet opens an empty buffer that is created on the first **Save**. **File → Open** and **Save as** start in `lisp/` (or in the buffer's own folder). On Windows this also works with *Open with* or by dragging a `.lisp` file onto `lispy_machine.pyw`.
 
 The window and taskbar icon come from `icons/lispy_machine.ico` (Windows) or `icons/lispy_machine.png`. To use your own picture, replace those files; `python icons/make_icon.py` redraws the starter λ icon. `python tools/make_shortcut.py` puts a *Lispy Machine* launcher with this icon on your desktop. It works on Windows and Linux; on Linux it also adds Lispy Machine to the applications menu, and it starts the editor with the Python that ran the script, so use your venv's `python` if you have one.
 
-The Listener's **To buffer** button (also **Eval → Listener to buffer**) opens what you did in the Listener as a new buffer that runs as a program: the `USER>`, `lispy3>` and `... (n)>` prompts are removed, results, output and errors become `;;` comments, and a form that gave an error is commented out too. Save it with Ctrl+S, or run it with F6.
+**Tools → More run options → Listener to buffer** (enable advanced tools in View) opens what you did in the Listener as a new buffer that runs as a program: the `USER>`, `lispy3>` and `... (n)>` prompts are removed, results, output and errors become `;;` comments, and a form that gave an error is commented out too. Save it with Ctrl+S, or run it with F6.
 
 **Help → Lispy guide** (F1) opens this manual in its own window: Quick Start, Lispy by Example, Quick Reference and a page of every built-in, with a contents list, working links, Back, and a search box that also says which other pages have what you typed. `(help)` in the Listener opens it at the built-ins; `(help 'name)` still prints one line there, and turns an open guide to that name. **Help → About** gives the credits.
 
@@ -316,7 +316,7 @@ Lispy itself needs only Python (the Machine and turtle graphics use the Tkinter 
 | `pyreadline3` (Windows) | Tab completion and history in the terminal REPL |
 | a `mini_basic` checkout | running BASIC buffers (BASIC Settings) |
 | BBC BASIC for SDL | **Real BBC BASIC for SDL buffer** ([setup](docs/BBCSDL.md)) |
-| a built PIL | **Eval → PIL x86 engine** and `(pil ...)` ([PIL](docs/PIL.md#setting-up)) |
+| a built PIL | optional `(pil ...)` integration in Lisp; PIL's debugger remains separate ([PIL](docs/PIL.md#setting-up)) |
 | NASM | F5/F6 in `.asm` buffers, run in PIL ([NASM](docs/PIL.md#nasm-optional)) |
 
 `lispy_machine.pyw` and `lispy3.py` must sit in the **same folder** (or `lispy3.py` must be on `PYTHONPATH`). Importing `lispy3` has no side effects because the interpreter guards its entry point with `if __name__ == "__main__":`.
@@ -454,10 +454,10 @@ interpreter pretty-printer or renumbering commands.
 
 ### Buffers and the Listener
 
-**View → Startup Settings…** has independent saved options to show the
-`startup.lisp` buffer and to run it once at launch. Defaults preserve the old
-behaviour: show it when no files are supplied, without executing it. Disable
-showing to start with an empty buffer; files explicitly supplied on the command
+**Tools → Startup Settings…** (enable advanced tools in View) has independent saved
+options to show the `startup.lisp` buffer and to run it once at launch. New
+installations open an empty Lisp buffer without running startup.lisp. Enable
+showing to open the startup buffer; files explicitly supplied on the command
 line still open normally. Enabling execution runs the saved `startup.lisp`
 beside the editor after the GUI is ready, even when hidden or other files are
 open. Definitions stay in the workspace, output/errors appear in the Listener,
@@ -490,7 +490,7 @@ Interactive Lisp input evaluates every top-level form on a line. An extra top-le
 
 In Lisp buffers, F5 finds the *outermost enclosing form* at the cursor — skipping strings, `;` comments, and characters such as `#\(` — and evaluates just that. This lets you re-evaluate a single `define` without rerunning the whole file or restarting the interpreter.
 
-**Running and stopping.** Code runs on its own thread, so the editor stays live while it works: you can scroll, edit, read the guide, and watch `display` output arrive. While it runs the status bar says *Running...* and the **■ Stop** button at the top right of the Listener turns red; press it (or `Ctrl+Break`, or **Eval → Stop**) to end an endless loop or a long `(sleep ...)`. The Listener prints `;; Stopped.` and everything defined so far stays defined. `(try ...)` does not catch a Stop. One evaluation runs at a time: F5, F6 or F9 during a run says *Still running* and does nothing. Turtle commands are still carried out by the window's own thread, as Tk requires, so drawings work as before.
+**Running and stopping.** Code runs on its own thread, so the editor stays live while it works: you can scroll, edit, read the guide, and watch `display` output arrive. While it runs the status bar says *Running...* and the **Stop** button in the toolbar turns red; press it (or `Ctrl+Break`, or **Run → Stop**) to end an endless loop or a long `(sleep ...)`. The Listener prints `;; Stopped.` and everything defined so far stays defined. `(try ...)` does not catch a Stop. One evaluation runs at a time: F5, F6 or F9 during a run says *Still running* and does nothing. Turtle commands are still carried out by the window's own thread, as Tk requires, so drawings work as before.
 
 In Lisp buffers, F6 evaluates the buffer forms in order. That is precisely what `python lispy3.py file.lisp` does under the hood, so the results are identical.
 
@@ -562,9 +562,9 @@ If you ever want a frozen interpreter inside the editor, the change is a one-lin
 
 ### Routing `display` output into the Listener
 
-The default destination is the Listener. **Eval → Run program → ANSI terminal (Shift+F6)**
+The default destination is the Listener. **Tools → More run options → Run file in ANSI terminal (Shift+F6)**
 and `(with-ansi-terminal body...)` select a real terminal instead. Enable
-**Eval → Time buffer runs** for timing with either destination. See
+**Tools → More run options → Time buffer runs** for timing with either destination. See
 [terminal output and timing](docs/TERMINAL_OUTPUT.md).
 
 In the plain REPL, `(display …)` and `(pretty-print …)` call Python's `print`, which writes to the process' stdout — the terminal window. Under the editor, the same call would still leak to that terminal, because `display` is a native Python lambda that closes over `print`.
@@ -622,9 +622,9 @@ Try `Ctrl+H`, search `define`, tick `Aa`, replace with `DEFINE` and press **All*
 
 Everything the plain REPL can do, the editor can do — plus a place to keep your `.lisp` files open while you do it.
 
-**File → Open…** starts in `lisp/programs`. Choose **View → Lisp programs directory…** to save another starting directory. If that directory is unavailable, browsing falls back to `lisp/programs`. **Save as…** keeps an existing buffer's source directory.
+**File → Open…** starts in `lisp/programs`. Choose **Tools → Lisp programs directory…** to save another starting directory. If that directory is unavailable, browsing falls back to `lisp/programs`. **Save as…** keeps an existing buffer's source directory.
 
-**Edit → Open file at cursor** and **F4** use the focused editor, Listener input, or REPL line. The Listener context menu also offers this command. The caret may be inside the filename or immediately after its closing quote. File navigation accepts pasted Windows paths with single backslashes; it does not evaluate the input.
+**Tools → Open file at cursor** and **F4** use the focused editor, Listener input, or REPL line. The Listener context menu also offers this command. The caret may be inside the filename or immediately after its closing quote. File navigation accepts pasted Windows paths with single backslashes; it does not evaluate the input.
 
 Quoted filenames can be opened with **F4**, **Ctrl+click** (Command+click on macOS),
 or the editor context menu. Relative paths resolve from the source directory,
@@ -659,7 +659,7 @@ BASIC examples, timing programs and BBCSDL reference checks are collected in
 [basic/](basic/README.md). Lisp implementation files remain in lisp/; cross-Lisp
 implementations and Lisp-form fixtures remain in compare/.
 
-**BASIC REPL:** choose **View → Listener mode → BASIC REPL** for direct BASIC
+**BASIC REPL:** choose **View → Show advanced tools**, then **View → Listener mode → BASIC REPL** for direct BASIC
 input and numbered program editing. `HELP` lists commands. `LOAD`/`SAVE` filenames
 and Lisp loader paths complete with Tab. See [BASIC REPL](docs/BASIC_REPL.md).
 
