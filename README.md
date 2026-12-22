@@ -323,27 +323,43 @@ Lispy itself needs only Python (the Machine and turtle graphics use the Tkinter 
 
 ### The layout
 
+Lispy Machine now starts as a simple Lisp editor. The tabs are the files, the
+large pane is the editor, and the Listener below shows output and accepts Lisp
+expressions. Most of the window is dedicated to writing code.
+
 ```
-┌───────── File · Edit · Eval · View · Help ─────────────┐
-│ Buffers      │  Editor tabs: [untitled.lisp] [tree.lisp]│
-│  ● untitled  │                                          │
-│              │  (define fact                            │
-│ INSPECTOR    │    (lambda [n] ...))                     │
-│  {value}     │                                          │
-├──────────────┴──────────────────────────────────────────┤
-│ LISTENER                                                 │
-│  USER> (fact 10)                                         │
-│  3628800                                                 │
-│  USER> [input line]                                       │
-├──────────────────────────────────────────────────────────┤
-│ USER                            buffer: untitled.lisp    │
-└──────────────────────────────────────────────────────────┘
+┌──────── File · Edit · Run · View · Help ────────────────┐
+│  New   Open   Save    Evaluate · F5   Run file · F6   Stop │
+├─────────────────────────────────────────────────────────┤
+│ [untitled.lisp] [tree.lisp]                              │
+│                                                         │
+│   (define (square n) (* n n))                            │
+│   (display (square 9))                                   │
+│                                                         │
+├─────────────────────────────────────────────────────────┤
+│ LISTENER · Output / REPL                                  │
+│  USER> (square 9)                                        │
+│  81                                                     │
+│  USER> [input line]                                      │
+├─────────────────────────────────────────────────────────┤
+│ USER                              buffer: untitled.lisp  │
+└─────────────────────────────────────────────────────────┘
 ```
 
-- **Buffers** — one tab per file. The `●` marker shows unsaved changes.
-- **Inspector** — a list of everything you have defined (built-ins left out), each with a short preview of its value; click a name to see its value pretty-printed below the list. The lower part also shows the pretty-printed value of the last evaluation, or of a variable you just defined; the divider between list and value can be dragged. It scrolls both ways, and the dividers between sidebar and editor and between Buffers and Inspector can be dragged; the pretty-printer re-wraps to the Inspector's width.
-- **Listener** — a persistent REPL at the bottom, exactly like a Genera Listener.
-- **Status bar** — the current "package" (`USER`, matching the interpreter's single `global_env`) and the current buffer name.
+- **F5** evaluates the current form or selection; **F6** runs the whole file.
+  **Stop** interrupts a long-running evaluation.
+- **View → Show Inspector and buffer list** opens the optional sidebar with
+  definitions and their values. Editor tabs already show open buffers, so
+  the sidebar is hidden by default.
+- **View → Show advanced tools** reveals the Tools menu with workspace
+  management, BASIC runners, tests, terminal options and advanced settings.
+  These features still work, but do not compete with everyday editing.
+- **PIL/DOS tooling** is not part of the Machine's menus. The separate PIL
+  project retains its debugger and development tools; the Lisp-level PIL
+  integration remains available for scripts that need it.
+- A fresh installation starts with a blank Lisp buffer. Existing startup
+  preferences are respected and can be changed through advanced tools.
+
 
 ### Key bindings
 
@@ -360,7 +376,7 @@ Lispy itself needs only Python (the Machine and turtle graphics use the Tkinter 
 | `Shift+F7` | Inspect the symbol at the cursor (or the name typed in the Listener) |
 
 | `F9` | Evaluate what you typed in the Listener |
-| `Ctrl+Break` | Stop the code that is running (also the Listener's **■ Stop** button, **Eval → Stop**, and `Esc` in the plain REPL) |
+| `Ctrl+Break` | Stop the running code (also **Run → Stop**, the toolbar Stop button, and `Esc` in the plain REPL) |
 | `Ctrl+F` | Open Find |
 | `Ctrl+H` | Open Find & Replace |
 | `F3` / `Shift+F3` | Next / previous match |
@@ -373,7 +389,7 @@ Lispy itself needs only Python (the Machine and turtle graphics use the Tkinter 
 | `Ctrl+Q` | Quit |
 
 For `.bas`/`.basic` files, the editor provides case-insensitive BASIC keyword,
-string, number and REM-comment colouring. **Edit → Reindent selection or buffer**
+string, number and REM-comment colouring. **Tools → Reindent** (with advanced tools enabled)
 indents common BASIC blocks or Lisp forms in two-space steps. Selection reindent
 operates on complete lines using the surrounding buffer's nesting.
 
@@ -381,7 +397,7 @@ Open and Save As offer a combined supported-source filter, individual Lisp,
 BBC BASIC and Python filters, and All files. Filters follow the installed
 `syntax/*.json` definitions and include uppercase extensions such as `.BAS`.
 
-**Edit → Check Lisp syntax** checks brackets, strings and reader syntax without
+**Tools → Check Lisp syntax** (with advanced tools enabled) checks brackets, strings and reader syntax without
 executing code or expanding macros. Errors report the filename, line and column
 and move the cursor to the location. Lisp reindent checks first and leaves an
 invalid buffer unchanged. Formatting preserves strings/comments and is grouped
@@ -394,7 +410,7 @@ F5 runs an enclosing Lisp form, or selected BASIC/Python text (the current line
 when nothing is selected). F6 runs the whole buffer in a fresh workspace. F5 and Ctrl+Shift+Enter keep the current workspace. Python selections are
 unindented for execution; traceback line numbers still refer to the buffer.
 Python definitions do not persist between runs. Use the configured Python
-executable under **Eval → BASIC Settings…** for both external Python runners.
+executable under **Tools → BASIC → BASIC Settings…** for both external Python runners.
 
 BASIC Settings opens a window that stays open while you change options.
 Check states remain visible; changes save automatically and show
@@ -405,14 +421,14 @@ means normal completion with a console-hold request, rather than an error.
 no saved backend selector. **BASIC Settings** retains Python executable/project
 locations and the optional SDL window. **F6 → Listener** and **Shift+F6 → ANSI terminal** run the buffer and save the destination for F5/F7/F8 and Listener evaluations. There is no separate output selector in BASIC Settings.
 
-**Eval → Run BASIC buffer as** runs the whole buffer once as Lispy BASIC
+**Tools → BASIC → Run BASIC buffer as** runs the whole buffer once as Lispy BASIC
 with BBC or MBASIC compatibility, or as Python mini_basic forced to the mini
 or BBC dialect (`--dialect`). BASIC Settings are not changed, so the next
 F6/F8 run uses the saved choice again.
 
-**Eval → Real BBC BASIC for SDL buffer** uses the actual BBCSDL executable in its own window. Configure it and the native text loader in BASIC Settings; see [one-time setup](docs/BBCSDL.md).
+**Tools → BASIC → Real BBC BASIC for SDL buffer** uses the actual BBCSDL executable in its own window. Configure it and the native text loader in BASIC Settings; see [one-time setup](docs/BBCSDL.md).
 
-**Eval → PIL x86 engine** connects Lispy to the [PIL](docs/PIL.md) x86/DOS engine: open its debugger, run a DOS program, or assemble an `.asm` buffer with NASM and run it (F5/F6 in an assembly buffer). From Lisp, `(pil "demo hello")` and `(pil-run 1000)` drive the engine.
+**PIL x86/DOS work is separate from the editor UI.** The [PIL guide](docs/PIL.md) documents the Lisp integration, including `(pil "demo hello")` and `(pil-run 1000)`. Use PIL's standalone tools for DOS debugging and binary development. The editor keeps its general file support, but does not show a PIL submenu.
 
 For terminal-only programs turn SDL graphics off: enabling it mirrors PRINT
 through the SDL window and terminal, which can have very different performance.
